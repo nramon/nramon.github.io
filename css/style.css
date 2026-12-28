@@ -20,7 +20,8 @@ pre {
 .footer {
 	position: absolute;
 	bottom: 0;
-	width: 99%;
+	left: 0;
+	right: 8px;
 	height: 45px;
 	display: flex;
 	justify-content: flex-end;
@@ -33,7 +34,7 @@ pre {
 
 .cwd,
 .dir {
-	color: #3465a4;
+	color: #729fcf;
 	font-weight: bold;
 	text-decoration: none;
 }

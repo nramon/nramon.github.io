@@ -10,7 +10,7 @@ fmt:
 test: tidy lint-assets
 	@echo "--- All tests passed! ---"
 
-# Validates XHTML 1.0 Strict
+# Validates XHTML 1.0 Transitional
 tidy:
 	@echo "Checking XHTML validity..."
 	tidy -e --doctype transitional --output-xhtml yes --gnu-emacs yes index.html
