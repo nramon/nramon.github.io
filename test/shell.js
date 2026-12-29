@@ -88,6 +88,35 @@ const TESTS = [
 	["cv", "Looking up localhost"],
 ];
 
+// What an agent gets from the WebMCP tool.
+const AGENT_TESTS = [
+	["ls -a", ALL],
+	["cat .bash_aliases", ALIASES],
+	["cv", "Full text: https://novoasuner.com/cv.md <cv.md>"],
+	["cd GitHub", "https://github.com/nramon"],
+	[
+		"hack",
+		`${CONNECTED("telehack.com", "https://telehack.com/").replace("-> ", "")}`,
+	],
+	["exit", "logout"],
+	["clear", ""],
+	["ls /etc", "ls: cannot open directory '/etc': Permission denied"],
+	["telnet javascript:alert(1)", REFUSED("javascript:alert(1)")],
+	["<img src=x>", "bash: <img: command not found"],
+];
+
+// Fake WebMCP and network, to run without an agent or a server.
+let tool;
+Object.defineProperty(document, "modelContext", {
+	configurable: true,
+	value: {
+		registerTool: (definition) => {
+			tool = definition;
+		},
+	},
+});
+window.fetch = async (url) => ({ text: async () => `<${url}>` });
+
 function press(key, options) {
 	document.dispatchEvent(new KeyboardEvent("keydown", { key, ...options }));
 }
@@ -104,14 +133,14 @@ function run(command) {
 	press("Enter");
 	type(command);
 	press("Enter");
-	return [...document.querySelectorAll("body > p:not(.prompt)")]
+	return [...document.querySelectorAll("#main > p:not(.prompt)")]
 		.map((p) => p.textContent)
 		.join(" ")
 		.replace(/\s+/g, " ")
 		.trim();
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async () => {
 	const failures = [];
 	function check(name, actual, expected) {
 		if (actual !== expected) {
@@ -125,7 +154,8 @@ document.addEventListener("DOMContentLoaded", () => {
 	HTMLAnchorElement.prototype.click = function () {
 		const p = document.createElement("p");
 		p.textContent = `-> ${this.href}`;
-		document.body.insertBefore(p, document.getElementById("prompt"));
+		const prompt = document.getElementById("prompt");
+		prompt.parentNode.insertBefore(p, prompt);
 	};
 
 	// Shortcuts must reach the browser, but AltGr and Option type characters.
@@ -139,6 +169,26 @@ document.addEventListener("DOMContentLoaded", () => {
 	check("special keys", typed, "ramon@novoasuner:~$ \\~|");
 	press("Enter");
 
+	// The user sees what the agent runs, and doesn't lose what they were typing.
+	type("cle");
+	await tool.execute({ command: "ls -a" });
+	const prompts = [...document.querySelectorAll("#main > .prompt")];
+	check(
+		"agent: echo",
+		prompts
+			.slice(-2)
+			.map((p) => p.textContent)
+			.join(" "),
+		"ramon@novoasuner:~$ ls -a ramon@novoasuner:~$ cle|",
+	);
+	type("ar");
+	press("Enter");
+
+	for (const [command, expected] of AGENT_TESTS) {
+		const output = await tool.execute({ command });
+		check(`agent: ${command}`, output.replace(/\s+/g, " "), expected);
+	}
+
 	for (const [command, expected] of TESTS) {
 		check(command, run(command), expected);
 	}
@@ -147,6 +197,6 @@ document.addEventListener("DOMContentLoaded", () => {
 	report.textContent =
 		failures.length > 0
 			? `\n${failures.join("\n")}\n\n`
-			: `\nAll ${TESTS.length + 1} shell tests passed\n`;
+			: `\nAll ${TESTS.length + AGENT_TESTS.length + 2} shell tests passed\n`;
 	document.body.replaceChildren(report);
 });

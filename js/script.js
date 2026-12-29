@@ -47,6 +47,7 @@ function isShortcut(event) {
 // Turn the last prompt into a tiny shell.
 function startShell() {
 	const prompt = document.getElementById("prompt");
+	const screen = prompt.parentNode;
 	const cursor = prompt.querySelector(".cursor");
 	const input = document.createTextNode("");
 	const CV_URL = "localhost/~ramon/cv.html";
@@ -65,10 +66,11 @@ function startShell() {
 	home.removeAttribute("id");
 	books.removeAttribute("id");
 	let busy = false;
+	let agent = false; // Is an AI agent running the command?
 	prompt.insertBefore(input, cursor);
 
 	function print(node) {
-		document.body.insertBefore(node, prompt);
+		screen.insertBefore(node, prompt);
 	}
 
 	function printText(text) {
@@ -88,8 +90,8 @@ function startShell() {
 	}
 
 	function clear() {
-		while (document.body.firstChild !== prompt) {
-			document.body.removeChild(document.body.firstChild);
+		while (screen.firstChild !== prompt) {
+			screen.removeChild(screen.firstChild);
 		}
 	}
 
@@ -103,8 +105,23 @@ function startShell() {
 		}
 	}
 
-	// Show lynx's connection messages, then open the CV.
+	// Agents get the address, as they can't follow a new tab.
+	function openLink(link) {
+		if (agent) {
+			printText(link.href);
+		} else {
+			link.click();
+		}
+	}
+
+	// Show lynx's connection messages, then open the CV. Agents get its text.
 	function openCV() {
+		if (agent) {
+			// The address goes first, in case the agent cuts long outputs.
+			return fetch("cv.md")
+				.then((response) => response.text())
+				.then((cv) => `Full text: https://novoasuner.com/cv.md\n\n${cv}`);
+		}
 		busy = true;
 		printText("Looking up localhost");
 		setTimeout(() => {
@@ -120,9 +137,9 @@ function startShell() {
 	function lynx(url) {
 		const address = url.replace(/^http:\/\//, "");
 		if (address === CV_URL) {
-			openCV();
+			return openCV();
 		} else {
-			printText(
+			return printText(
 				`Looking up ${address.split("/")[0]}\nUnable to connect to remote host.\n\nlynx: Can't access startfile ${url}`,
 			);
 		}
@@ -160,7 +177,7 @@ function startShell() {
 				? findLink(books, path.slice("/usr/local/books/".length))
 				: undefined;
 			if (book) {
-				book.click();
+				openLink(book);
 			} else if (file === ".bash_aliases") {
 				printAliases(Object.keys(ALIASES));
 			} else if (findLink(home, file)) {
@@ -179,7 +196,7 @@ function startShell() {
 		const dir = path.replace(/(.)\/+$/, "$1");
 		const link = findLink(home, dir.replace(/^(\.|~|\/home\/ramon)\//, ""));
 		if (link) {
-			link.click();
+			openLink(link);
 		} else if (![".", "~", "/home/ramon"].includes(dir)) {
 			printText(`bash: cd: ${path}: Permission denied`);
 		}
@@ -199,7 +216,7 @@ function startShell() {
 			link.href = HOSTS[host];
 			link.target = "_blank";
 			link.rel = "noopener";
-			link.click();
+			openLink(link);
 		} else {
 			printText(
 				`Trying ${host}...\ntelnet: Unable to connect to remote host: Connection refused`,
@@ -210,7 +227,7 @@ function startShell() {
 	const commands = {
 		lynx: () => printText("lynx: Start file could not be found."),
 		clear: clear,
-		exit: () => window.location.reload(),
+		exit: () => (agent ? printText("logout") : window.location.reload()),
 		help: () => printText("Not everything shows up in a plain ls."),
 	};
 
@@ -240,11 +257,60 @@ function startShell() {
 		} else if (name === "telnet") {
 			telnet(args);
 		} else if (name === "lynx") {
-			lynx(args[0]);
+			return lynx(args[0]);
 		} else if (command !== "") {
 			printText(`bash: ${name}: command not found`);
 		}
 	}
+
+	// Run a command for an agent, in full view of the user, and return its output.
+	async function runForAgent({ command }) {
+		const line = String(command).slice(0, 100);
+		const start = document.createElement("span");
+		print(start);
+		// Show the command, and keep whatever the user was typing.
+		const typed = input.data;
+		input.data = line;
+		agent = true;
+		let text;
+		try {
+			text = run(line);
+		} finally {
+			agent = false;
+			input.data = typed;
+		}
+		const output = [];
+		if (start.parentNode) {
+			// Skip the echo of the command.
+			let node = start.nextSibling.nextSibling;
+			for (; node !== prompt; node = node.nextSibling) {
+				output.push(node.textContent.trim().replace(/\s*\n\s*/g, "\n"));
+			}
+			start.remove();
+		}
+		window.scrollTo(0, document.body.scrollHeight);
+		return (await text) || output.join("\n");
+	}
+
+	// WebMCP: https://developer.chrome.com/docs/ai/webmcp
+	document.modelContext?.registerTool({
+		name: "run_command",
+		description:
+			"Run a command in the tiny shell of Ramon Novoa's home page and get its output. Good places to start: help, ls -a.",
+		inputSchema: {
+			type: "object",
+			properties: {
+				command: {
+					type: "string",
+					description: "The command line, for example: ls -a",
+					maxLength: 100,
+				},
+			},
+			required: ["command"],
+		},
+		annotations: { readOnlyHint: true },
+		execute: runForAgent,
+	});
 
 	document.addEventListener("keydown", (event) => {
 		if (busy || isShortcut(event)) {
@@ -288,6 +354,8 @@ function startLynx() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+	// For screen readers. XHTML 1.0 has no role attribute.
+	document.getElementById("main").setAttribute("role", "main");
 	if (document.getElementById("prompt")) {
 		printDate();
 		startShell();

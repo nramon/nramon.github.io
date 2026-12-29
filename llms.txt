@@ -1,0 +1,10 @@
+# Ramon Novoa
+
+> Computer Engineer specialized in AI.
+
+- [CV](https://novoasuner.com/cv.md): experience, projects, education and certifications
+- [LinkedIn](https://www.linkedin.com/in/nramon/)
+- [GitHub](https://github.com/nramon)
+- [DeepLearning.AI](https://learn.deeplearning.ai/u/01JD4EC6VCY9J4AT7VJVJ5V13S)
+
+The home page is a tiny shell. Try `ls -a`.

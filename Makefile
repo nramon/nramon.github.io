@@ -20,7 +20,7 @@ tidy:
 # The CV must not include the phone number or the birth date
 privacy:
 	@echo "Checking for private data in the CV..."
-	@! grep -niE 'mobile *:|phone *:|birth|\+34' cv.html
+	@! grep -niE 'mobile *:|phone *:|birth|\+34' cv.html cv.md
 
 # Lints assets (ignoring style 'infos')
 lint-assets:
