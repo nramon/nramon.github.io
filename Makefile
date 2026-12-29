@@ -1,4 +1,6 @@
-.PHONY: all test fmt clean help
+CHROME ?= google-chrome
+
+.PHONY: all test fmt tidy privacy lint-assets shell clean help
 
 all: fmt test
 
@@ -7,15 +9,29 @@ fmt:
 	@echo "Auto-formatting project files..."
 	-npx @biomejs/biome format --write .
 
-test: tidy lint-assets
+test: tidy privacy lint-assets shell
 	@echo "--- All tests passed! ---"
 
 # Validates XHTML 1.0 Transitional
 tidy:
 	@echo "Checking XHTML validity..."
-	tidy -e --doctype transitional --output-xhtml yes --gnu-emacs yes index.html
+	tidy -e --doctype transitional --output-xhtml yes --gnu-emacs yes index.html cv.html bbs.html
+
+# The CV must not include the phone number or the birth date
+privacy:
+	@echo "Checking for private data in the CV..."
+	@! grep -niE 'mobile *:|phone *:|birth|\+34' cv.html
 
 # Lints assets (ignoring style 'infos')
 lint-assets:
 	@echo "Checking JS and CSS style with Biome..."
-	npx @biomejs/biome lint --diagnostic-level=error .
+	npx @biomejs/biome lint --diagnostic-level=warn --error-on-warnings .
+
+# Runs test/shell.js inside index.html in a headless Chrome
+shell:
+	@echo "Testing the shell..."
+	@dir=$$(mktemp -d) && trap 'rm -rf "$$dir"' EXIT && \
+	sed -e 's|<head>|<head><base href="file://$(CURDIR)/" />|' \
+		-e 's|</head>|<script src="test/shell.js"></script></head>|' index.html > "$$dir/index.html" && \
+	timeout 30 $(CHROME) --headless --user-data-dir="$$dir/profile" --dump-dom "file://$$dir/index.html" 2>/dev/null > "$$dir/out" ; \
+	sed -n '/^FAIL/,/^$$/p' "$$dir/out" ; grep '^All .* shell tests passed' "$$dir/out"

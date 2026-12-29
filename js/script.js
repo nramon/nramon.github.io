@@ -19,3 +19,279 @@ function printDate() {
 		time_str +
 		date_str.substring(date_str.length - 4);
 }
+
+// Split a command into words, minding quotes and backslashes like bash does.
+function splitWords(command) {
+	const words = command.match(/(?:[^\s"'\\]|\\.|"[^"]*"|'[^']*')+/g) || [];
+	return words.map((word) =>
+		word.replace(
+			/\\(.)|"([^"]*)"|'([^']*)'/g,
+			(_, escaped = "", double = "", single = "") => escaped + double + single,
+		),
+	);
+}
+
+// Tell browser shortcuts from typing. Characters like \ and ~ may need AltGr
+// (reported as Ctrl+Alt on Windows) or Option (reported as Alt on macOS).
+function isShortcut(event) {
+	if (event.getModifierState("AltGraph")) {
+		return false;
+	}
+	return (
+		event.ctrlKey ||
+		event.metaKey ||
+		(event.altKey && /^\w|^ $/.test(event.key))
+	);
+}
+
+// Turn the last prompt into a tiny shell.
+function startShell() {
+	const prompt = document.getElementById("prompt");
+	const cursor = prompt.querySelector(".cursor");
+	const input = document.createTextNode("");
+	const CV_URL = "localhost/~ramon/cv.html";
+	const ALIASES = {
+		bbs: "telnet vert.synchro.net",
+		cv: `lynx http://${CV_URL}`,
+		hack: "telnet telehack.com",
+	};
+	// Hosts that have a terminal on the web.
+	const HOSTS = {
+		"vert.synchro.net": "bbs.html",
+		"telehack.com": "https://telehack.com/",
+	};
+	const home = document.getElementById("home").cloneNode(true);
+	const books = document.getElementById("books").cloneNode(true);
+	home.removeAttribute("id");
+	books.removeAttribute("id");
+	let busy = false;
+	prompt.insertBefore(input, cursor);
+
+	function print(node) {
+		document.body.insertBefore(node, prompt);
+	}
+
+	function printText(text) {
+		const p = document.createElement("p");
+		p.className = "output";
+		p.textContent = text;
+		print(p);
+	}
+
+	function listAll() {
+		const all = home.cloneNode(true);
+		const hidden = document.createElement("span");
+		hidden.textContent = ".bash_aliases";
+		hidden.className = "hidden";
+		all.insertBefore(hidden, all.firstChild);
+		print(all);
+	}
+
+	function clear() {
+		while (document.body.firstChild !== prompt) {
+			document.body.removeChild(document.body.firstChild);
+		}
+	}
+
+	function printAliases(names) {
+		for (const name of names) {
+			if (Object.hasOwn(ALIASES, name)) {
+				printText(`alias ${name}='${ALIASES[name]}'`);
+			} else {
+				printText(`bash: alias: ${name}: not found`);
+			}
+		}
+	}
+
+	// Show lynx's connection messages, then open the CV.
+	function openCV() {
+		busy = true;
+		printText("Looking up localhost");
+		setTimeout(() => {
+			printText("HTTP request sent; waiting for response.");
+			window.scrollTo(0, document.body.scrollHeight);
+		}, 500);
+		setTimeout(() => {
+			busy = false;
+			window.location.href = "cv.html";
+		}, 1100);
+	}
+
+	function lynx(url) {
+		const address = url.replace(/^http:\/\//, "");
+		if (address === CV_URL) {
+			openCV();
+		} else {
+			printText(
+				`Looking up ${address.split("/")[0]}\nUnable to connect to remote host.\n\nlynx: Can't access startfile ${url}`,
+			);
+		}
+	}
+
+	// List the home and books directories. Of all the flags, only -a does something.
+	function ls(args) {
+		const flags = args.filter((arg) => /^-[^-]/.test(arg)).join("");
+		const paths = args.filter((arg) => !arg.startsWith("-"));
+		for (const path of paths.length > 0 ? paths : ["."]) {
+			const dir = path.replace(/(.)\/+$/, "$1");
+			if ([".", "~", "/home/ramon"].includes(dir)) {
+				if (/a/i.test(flags)) {
+					listAll();
+				} else {
+					print(home.cloneNode(true));
+				}
+			} else if (dir === "/usr/local/books") {
+				print(books.cloneNode(true));
+			} else {
+				printText(`ls: cannot open directory '${path}': Permission denied`);
+			}
+		}
+	}
+
+	function findLink(list, name) {
+		return [...list.querySelectorAll("a")].find((a) => a.textContent === name);
+	}
+
+	// Books open their link, but only with their full path.
+	function cat(args) {
+		for (const path of args) {
+			const file = path.replace(/^(\.|~|\/home\/ramon)\//, "");
+			const book = path.startsWith("/usr/local/books/")
+				? findLink(books, path.slice("/usr/local/books/".length))
+				: undefined;
+			if (book) {
+				book.click();
+			} else if (file === ".bash_aliases") {
+				printAliases(Object.keys(ALIASES));
+			} else if (findLink(home, file)) {
+				printText(`cat: ${path}: Is a directory`);
+			} else if (/^\/(?!usr\/local\/books\/)/.test(file)) {
+				printText(`cat: ${path}: Permission denied`);
+			} else {
+				printText(`cat: ${path}: No such file or directory`);
+			}
+		}
+	}
+
+	// The directories in home open their link. The user never leaves home.
+	function cd(args) {
+		const path = args[0] || "~";
+		const dir = path.replace(/(.)\/+$/, "$1");
+		const link = findLink(home, dir.replace(/^(\.|~|\/home\/ramon)\//, ""));
+		if (link) {
+			link.click();
+		} else if (![".", "~", "/home/ramon"].includes(dir)) {
+			printText(`bash: cd: ${path}: Permission denied`);
+		}
+	}
+
+	// Open the terminal that the host has on the web.
+	function telnet(args) {
+		const host = (args[0] || "").toLowerCase();
+		const port = args[1] || "23";
+		if (host === "") {
+			printText("usage: telnet host [port]");
+		} else if (Object.hasOwn(HOSTS, host) && port === "23") {
+			printText(
+				`Trying ${host}...\nConnected to ${host}.\nEscape character is '^]'.`,
+			);
+			const link = document.createElement("a");
+			link.href = HOSTS[host];
+			link.target = "_blank";
+			link.rel = "noopener";
+			link.click();
+		} else {
+			printText(
+				`Trying ${host}...\ntelnet: Unable to connect to remote host: Connection refused`,
+			);
+		}
+	}
+
+	const commands = {
+		lynx: () => printText("lynx: Start file could not be found."),
+		clear: clear,
+		exit: () => window.location.reload(),
+		help: () => printText("Not everything shows up in a plain ls."),
+	};
+
+	function run(line) {
+		const echo = prompt.cloneNode(true);
+		echo.removeAttribute("id");
+		echo.removeChild(echo.querySelector(".cursor"));
+		print(echo);
+
+		const command = line.trim().replace(/\s+/g, " ");
+		let [name = command, ...args] = splitWords(command);
+		if (Object.hasOwn(ALIASES, name)) {
+			const words = splitWords(ALIASES[name]);
+			name = words[0];
+			args = [...words.slice(1), ...args];
+		}
+		if (Object.hasOwn(commands, command)) {
+			commands[command]();
+		} else if (name === "ls") {
+			ls(args);
+		} else if (name === "cat") {
+			cat(args);
+		} else if (name === "cd") {
+			cd(args);
+		} else if (name === "alias") {
+			printAliases(args.length > 0 ? args : Object.keys(ALIASES));
+		} else if (name === "telnet") {
+			telnet(args);
+		} else if (name === "lynx") {
+			lynx(args[0]);
+		} else if (command !== "") {
+			printText(`bash: ${name}: command not found`);
+		}
+	}
+
+	document.addEventListener("keydown", (event) => {
+		if (busy || isShortcut(event)) {
+			return;
+		}
+		if (event.key === "Enter") {
+			// Let Enter follow a focused link.
+			if (input.data === "" && document.activeElement !== document.body) {
+				return;
+			}
+			const line = input.data;
+			run(line);
+			input.data = "";
+		} else if (event.key === "Backspace") {
+			input.data = input.data.slice(0, -1);
+		} else if (event.key.length === 1 && input.data.length < 100) {
+			input.data += event.key;
+		} else {
+			return;
+		}
+		event.preventDefault();
+		window.scrollTo(0, document.body.scrollHeight);
+	});
+}
+
+// Handle the keys of the lynx-like CV page.
+function startLynx() {
+	document.getElementById("print").addEventListener("click", () => {
+		window.print();
+	});
+	document.addEventListener("keydown", (event) => {
+		if (isShortcut(event)) {
+			return;
+		}
+		if (event.key === "q") {
+			window.location.href = "index.html";
+		} else if (event.key === "p") {
+			window.print();
+		}
+	});
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+	if (document.getElementById("prompt")) {
+		printDate();
+		startShell();
+	} else {
+		startLynx();
+	}
+});

@@ -1,6 +1,10 @@
 body {
 	background-color: #000;
 	color: #fff;
+	position: relative;
+	box-sizing: border-box;
+	min-height: calc(100vh - 16px);
+	padding-bottom: 45px;
 }
 
 pre,
@@ -8,6 +12,12 @@ pre,
 .prompt {
 	white-space: pre;
 	margin: 0;
+}
+
+.prompt,
+.output {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
 }
 
 p,
@@ -19,9 +29,9 @@ pre {
 
 .footer {
 	position: absolute;
-	bottom: 0;
+	bottom: -8px;
 	left: 0;
-	right: 8px;
+	right: 0;
 	height: 45px;
 	display: flex;
 	justify-content: flex-end;
@@ -61,5 +71,119 @@ pre {
 	}
 	100% {
 		opacity: 1;
+	}
+}
+
+.hidden {
+	margin-right: 20px;
+}
+
+.lynx {
+	font-family: Terminus, monospace;
+	font-size: 16px;
+}
+
+.lynx a,
+.lynx button {
+	color: #729fcf;
+	font-weight: bold;
+	text-decoration: none;
+}
+
+.lynx button {
+	padding: 0;
+	border: 0;
+	background: none;
+	font-family: inherit;
+	font-size: inherit;
+	cursor: pointer;
+}
+
+.lynx a:focus,
+.lynx button:focus {
+	background-color: #729fcf;
+	color: #000;
+	outline: none;
+}
+
+.lynx-title {
+	text-align: right;
+}
+
+.lynx-page {
+	overflow-wrap: anywhere;
+	padding-bottom: 16px;
+	max-width: 80ch;
+}
+
+.lynx-page h1,
+.lynx-page h2,
+.lynx-page h3 {
+	font-size: 16px;
+	margin: 16px 0;
+}
+
+.lynx-page h1 {
+	text-align: center;
+}
+
+.lynx-page p {
+	margin: 16px 0 16px 3ch;
+}
+
+.lynx-help {
+	position: fixed;
+	bottom: 0;
+	left: 0;
+	right: 0;
+	padding: 0 8px;
+	background-color: #000;
+}
+
+.lynx-status {
+	margin: 0 -8px;
+	padding: 0 8px;
+	background-color: #3465a4;
+	color: #fce94f;
+}
+
+/* Hide the menu and the scrollbar of fTelnet. */
+.bbs .fTelnetStatusBar {
+	display: none;
+}
+
+.bbs .fTelnetContainer,
+.bbs .fTelnetContainer * {
+	scrollbar-width: none;
+}
+
+@media print {
+	.lynx,
+	.lynx a {
+		background-color: #fff;
+		color: #000;
+	}
+
+	/* Fit the CV in two pages. */
+	.lynx-page,
+	.lynx-page h1,
+	.lynx-page h2,
+	.lynx-page h3,
+	.lynx-page p {
+		font-size: 13px;
+	}
+
+	.lynx-page h2,
+	.lynx-page h3 {
+		break-after: avoid;
+	}
+
+	.lynx-page p {
+		break-inside: avoid;
+	}
+
+	.lynx-title,
+	.lynx-help {
+		display: none;
 	}
 }
