@@ -45,6 +45,10 @@ const TESTS = [
 		"cat /usr/local/books/The\\ Annotated\\ Turing",
 		"-> https://archive.org/details/annotatedturingg0000petz",
 	],
+	[
+		"cat “/usr/local/books/The Annotated Turing”",
+		"-> https://archive.org/details/annotatedturingg0000petz",
+	],
 	["cd", ""],
 	["cd GitHub", "-> https://github.com/nramon"],
 	["cd ~/Mail/", "-> mailto:ramon@novoasuner.com"],
@@ -169,6 +173,41 @@ document.addEventListener("DOMContentLoaded", async () => {
 	check("special keys", typed, "ramon@novoasuner:~$ \\~|");
 	press("Enter");
 
+	// Tapping the screen brings up the keyboard, but only on touch screens.
+	const keyboard = document.querySelector(".keyboard");
+	const main = document.getElementById("main");
+	for (const touch of [false, true]) {
+		window.matchMedia = () => ({ matches: touch });
+		main.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+		check(
+			`tap: touch ${touch}`,
+			String(document.activeElement === keyboard),
+			String(touch),
+		);
+	}
+
+	// Android: the text comes from the field, and Enter may be a line break.
+	press("Unidentified");
+	keyboard.value = "foo";
+	keyboard.dispatchEvent(new Event("input"));
+	check(
+		"android: typing",
+		document.getElementById("prompt").textContent,
+		"ramon@novoasuner:~$ foo|",
+	);
+	keyboard.dispatchEvent(
+		new InputEvent("beforeinput", {
+			inputType: "insertLineBreak",
+			cancelable: true,
+		}),
+	);
+	check(
+		"android: enter",
+		`${document.getElementById("prompt").previousSibling.textContent}${keyboard.value}`,
+		"bash: foo: command not found",
+	);
+	keyboard.blur();
+
 	// The user sees what the agent runs, and doesn't lose what they were typing.
 	type("cle");
 	await tool.execute({ command: "ls -a" });
@@ -197,6 +236,6 @@ document.addEventListener("DOMContentLoaded", async () => {
 	report.textContent =
 		failures.length > 0
 			? `\n${failures.join("\n")}\n\n`
-			: `\nAll ${TESTS.length + AGENT_TESTS.length + 2} shell tests passed\n`;
+			: `\nAll ${TESTS.length + AGENT_TESTS.length + 6} shell tests passed\n`;
 	document.body.replaceChildren(report);
 });

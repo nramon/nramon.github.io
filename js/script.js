@@ -22,7 +22,9 @@ function printDate() {
 
 // Split a command into words, minding quotes and backslashes like bash does.
 function splitWords(command) {
-	const words = command.match(/(?:[^\s"'\\]|\\.|"[^"]*"|'[^']*')+/g) || [];
+	// Phones like to type curly quotes.
+	const plain = command.replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
+	const words = plain.match(/(?:[^\s"'\\]|\\.|"[^"]*"|'[^']*')+/g) || [];
 	return words.map((word) =>
 		word.replace(
 			/\\(.)|"([^"]*)"|'([^']*)'/g,
@@ -68,6 +70,19 @@ function startShell() {
 	let busy = false;
 	let agent = false; // Is an AI agent running the command?
 	prompt.insertBefore(input, cursor);
+
+	// Phones only show their keyboard for a text field, so hide one after the prompt.
+	const keyboard = document.createElement("input");
+	keyboard.className = "keyboard";
+	keyboard.type = "text";
+	keyboard.maxLength = 100;
+	keyboard.tabIndex = -1;
+	keyboard.spellcheck = false;
+	keyboard.setAttribute("aria-label", "Command");
+	keyboard.setAttribute("autocapitalize", "none");
+	keyboard.setAttribute("autocomplete", "off");
+	keyboard.setAttribute("autocorrect", "off");
+	screen.appendChild(keyboard);
 
 	function print(node) {
 		screen.insertBefore(node, prompt);
@@ -312,18 +327,61 @@ function startShell() {
 		execute: runForAgent,
 	});
 
+	function scrollToPrompt() {
+		window.scrollTo(0, document.body.scrollHeight);
+		if (document.activeElement === keyboard) {
+			keyboard.scrollIntoView({ block: "nearest" });
+		}
+	}
+
+	function enter() {
+		const line = input.data;
+		run(line);
+		input.data = "";
+		keyboard.value = "";
+	}
+
+	screen.addEventListener("click", (event) => {
+		if (
+			window.matchMedia("(pointer: coarse)").matches &&
+			!event.target.closest("a")
+		) {
+			keyboard.focus();
+		}
+	});
+
+	// Android keyboards don't say which key was pressed, only what was typed.
+	keyboard.addEventListener("input", () => {
+		if (busy) {
+			keyboard.value = input.data;
+			return;
+		}
+		input.data = keyboard.value;
+		scrollToPrompt();
+	});
+	keyboard.addEventListener("beforeinput", (event) => {
+		if (event.inputType === "insertLineBreak") {
+			event.preventDefault();
+			if (!busy) {
+				enter();
+				scrollToPrompt();
+			}
+		}
+	});
+
 	document.addEventListener("keydown", (event) => {
-		if (busy || isShortcut(event)) {
+		if (busy || event.isComposing || isShortcut(event)) {
 			return;
 		}
 		if (event.key === "Enter") {
 			// Let Enter follow a focused link.
-			if (input.data === "" && document.activeElement !== document.body) {
+			if (
+				input.data === "" &&
+				![document.body, keyboard].includes(document.activeElement)
+			) {
 				return;
 			}
-			const line = input.data;
-			run(line);
-			input.data = "";
+			enter();
 		} else if (event.key === "Backspace") {
 			input.data = input.data.slice(0, -1);
 		} else if (event.key.length === 1 && input.data.length < 100) {
@@ -331,8 +389,9 @@ function startShell() {
 		} else {
 			return;
 		}
+		keyboard.value = input.data;
 		event.preventDefault();
-		window.scrollTo(0, document.body.scrollHeight);
+		scrollToPrompt();
 	});
 }
 
