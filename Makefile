@@ -1,4 +1,5 @@
 CHROME ?= google-chrome
+BIOME = npx @biomejs/biome@2.6.12
 
 .PHONY: all test fmt tidy privacy lint-assets shell clean help
 
@@ -7,7 +8,7 @@ all: fmt test
 # Format HTML, CSS, and JS
 fmt:
 	@echo "Auto-formatting project files..."
-	-npx @biomejs/biome format --write .
+	-$(BIOME) format --write .
 
 test: tidy privacy lint-assets shell
 	@echo "--- All tests passed! ---"
@@ -25,7 +26,7 @@ privacy:
 # Lints assets (ignoring style 'infos')
 lint-assets:
 	@echo "Checking JS and CSS style with Biome..."
-	npx @biomejs/biome lint --diagnostic-level=warn --error-on-warnings .
+	$(BIOME) lint --diagnostic-level=warn --error-on-warnings .
 
 # Runs test/shell.js inside index.html in a headless Chrome
 shell:

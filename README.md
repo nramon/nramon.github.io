@@ -1,5 +1,7 @@
 # nramon.github.io
 
+[![CI](https://github.com/nramon/nramon.github.io/actions/workflows/ci.yml/badge.svg)](https://github.com/nramon/nramon.github.io/actions/workflows/ci.yml)
+
 Home page for [novoasuner.com](https://novoasuner.com/).
 
 # Copyright
