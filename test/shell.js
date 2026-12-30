@@ -21,6 +21,18 @@ const TESTS = [
 	["ls /home/ramon", HOME],
 	["ls /usr/local/books/", BOOKS],
 	["ls /etc", "ls: cannot open directory '/etc': Permission denied"],
+	["ls .bash_aliases", ".bash_aliases"],
+	["ls -la ~/.bash_aliases", "/home/ramon/.bash_aliases"],
+	["ls foo", "ls: cannot access 'foo': No such file or directory"],
+	["ls GitHub/", "ls: cannot open directory 'GitHub/': Permission denied"],
+	[
+		'ls "/usr/local/books/The Annotated Turing"',
+		"/usr/local/books/The Annotated Turing",
+	],
+	[
+		"ls /usr/local/books/foo",
+		"ls: cannot access '/usr/local/books/foo': No such file or directory",
+	],
 	["cat .bash_aliases", ALIASES],
 	["cat ~/.bash_aliases", ALIASES],
 	["alias", ALIASES],

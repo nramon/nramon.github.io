@@ -58,6 +58,9 @@ function startShell() {
 		cv: `lynx http://${CV_URL}`,
 		hack: "telnet telehack.com",
 	};
+	const HOME_PREFIX = /^(\.|~|\/home\/ramon)\//;
+	// Outside home, only the books can be read.
+	const FORBIDDEN = /^\/(?!usr\/local\/books\/)/;
 	// Hosts that have a terminal on the web.
 	const HOSTS = {
 		"vert.synchro.net": "bbs.html",
@@ -175,8 +178,23 @@ function startShell() {
 			} else if (dir === "/usr/local/books") {
 				print(books.cloneNode(true));
 			} else {
-				printText(`ls: cannot open directory '${path}': Permission denied`);
+				lsFile(path);
 			}
+		}
+	}
+
+	// List anything but the directories that ls can open.
+	function lsFile(path) {
+		const file = path.replace(HOME_PREFIX, "");
+		if (file === ".bash_aliases" || findBook(path)) {
+			printText(path.replace(/^~/, "/home/ramon"));
+		} else if (
+			findLink(home, file.replace(/\/+$/, "")) ||
+			FORBIDDEN.test(file)
+		) {
+			printText(`ls: cannot open directory '${path}': Permission denied`);
+		} else {
+			printText(`ls: cannot access '${path}': No such file or directory`);
 		}
 	}
 
@@ -184,20 +202,25 @@ function startShell() {
 		return [...list.querySelectorAll("a")].find((a) => a.textContent === name);
 	}
 
+	// Books are only found by their full path.
+	function findBook(path) {
+		return path.startsWith("/usr/local/books/")
+			? findLink(books, path.slice("/usr/local/books/".length))
+			: undefined;
+	}
+
 	// Books open their link, but only with their full path.
 	function cat(args) {
 		for (const path of args) {
-			const file = path.replace(/^(\.|~|\/home\/ramon)\//, "");
-			const book = path.startsWith("/usr/local/books/")
-				? findLink(books, path.slice("/usr/local/books/".length))
-				: undefined;
+			const file = path.replace(HOME_PREFIX, "");
+			const book = findBook(path);
 			if (book) {
 				openLink(book);
 			} else if (file === ".bash_aliases") {
 				printAliases(Object.keys(ALIASES));
 			} else if (findLink(home, file)) {
 				printText(`cat: ${path}: Is a directory`);
-			} else if (/^\/(?!usr\/local\/books\/)/.test(file)) {
+			} else if (FORBIDDEN.test(file)) {
 				printText(`cat: ${path}: Permission denied`);
 			} else {
 				printText(`cat: ${path}: No such file or directory`);
@@ -209,7 +232,7 @@ function startShell() {
 	function cd(args) {
 		const path = args[0] || "~";
 		const dir = path.replace(/(.)\/+$/, "$1");
-		const link = findLink(home, dir.replace(/^(\.|~|\/home\/ramon)\//, ""));
+		const link = findLink(home, dir.replace(HOME_PREFIX, ""));
 		if (link) {
 			openLink(link);
 		} else if (![".", "~", "/home/ramon"].includes(dir)) {
