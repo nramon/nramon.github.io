@@ -46,8 +46,8 @@ function isShortcut(event) {
 	);
 }
 
-// Turn the last prompt into a tiny shell.
-function startShell() {
+// Turn the last prompt into a tiny shell. The files it lists are in homePage.
+function startShell(homePage) {
 	const prompt = document.getElementById("prompt");
 	const screen = prompt.parentNode;
 	const cursor = prompt.querySelector(".cursor");
@@ -58,6 +58,7 @@ function startShell() {
 		cv: `lynx http://${CV_URL}`,
 		hack: "telnet telehack.com",
 	};
+	const PRIVACY_FILE = "/usr/share/doc/PRIVACY";
 	const HOME_PREFIX = /^(\.|~|\/home\/ramon)\//;
 	// Outside home, only the books can be read.
 	const FORBIDDEN = /^\/(?!usr\/local\/books\/)/;
@@ -66,8 +67,8 @@ function startShell() {
 		"vert.synchro.net": "bbs.html",
 		"telehack.com": "https://telehack.com/",
 	};
-	const home = document.getElementById("home").cloneNode(true);
-	const books = document.getElementById("books").cloneNode(true);
+	const home = document.importNode(homePage.getElementById("home"), true);
+	const books = document.importNode(homePage.getElementById("books"), true);
 	home.removeAttribute("id");
 	books.removeAttribute("id");
 	let busy = false;
@@ -186,7 +187,7 @@ function startShell() {
 	// List anything but the directories that ls can open.
 	function lsFile(path) {
 		const file = path.replace(HOME_PREFIX, "");
-		if (file === ".bash_aliases" || findBook(path)) {
+		if (file === ".bash_aliases" || path === PRIVACY_FILE || findBook(path)) {
 			printText(path.replace(/^~/, "/home/ramon"));
 		} else if (
 			findLink(home, file.replace(/\/+$/, "")) ||
@@ -209,13 +210,31 @@ function startShell() {
 			: undefined;
 	}
 
+	// Print the privacy policy, which is only in its own page.
+	async function printPrivacy() {
+		busy = true;
+		try {
+			const page = await fetchPage("privacy.html");
+			for (const p of page.getElementById("privacy").children) {
+				print(document.importNode(p, true));
+			}
+		} catch {
+			printText(`cat: ${PRIVACY_FILE}: Input/output error`);
+		}
+		busy = false;
+		scrollToPrompt();
+	}
+
 	// Books open their link, but only with their full path.
 	function cat(args) {
+		let pending;
 		for (const path of args) {
 			const file = path.replace(HOME_PREFIX, "");
 			const book = findBook(path);
 			if (book) {
 				openLink(book);
+			} else if (path === PRIVACY_FILE) {
+				pending = printPrivacy();
 			} else if (file === ".bash_aliases") {
 				printAliases(Object.keys(ALIASES));
 			} else if (findLink(home, file)) {
@@ -226,6 +245,7 @@ function startShell() {
 				printText(`cat: ${path}: No such file or directory`);
 			}
 		}
+		return pending;
 	}
 
 	// The directories in home open their link. The user never leaves home.
@@ -262,10 +282,21 @@ function startShell() {
 		}
 	}
 
+	// Log in again, or go back to the home page from any other.
+	function exit() {
+		if (agent) {
+			printText("logout");
+		} else if (homePage === document) {
+			window.location.reload();
+		} else {
+			window.location.href = "index.html";
+		}
+	}
+
 	const commands = {
 		lynx: () => printText("lynx: Start file could not be found."),
 		clear: clear,
-		exit: () => (agent ? printText("logout") : window.location.reload()),
+		exit: exit,
 		help: () => printText("Not everything shows up in a plain ls."),
 	};
 
@@ -287,7 +318,7 @@ function startShell() {
 		} else if (name === "ls") {
 			ls(args);
 		} else if (name === "cat") {
-			cat(args);
+			return cat(args);
 		} else if (name === "cd") {
 			cd(args);
 		} else if (name === "alias") {
@@ -317,6 +348,7 @@ function startShell() {
 			agent = false;
 			input.data = typed;
 		}
+		text = await text;
 		const output = [];
 		if (start.parentNode) {
 			// Skip the echo of the command.
@@ -327,7 +359,7 @@ function startShell() {
 			start.remove();
 		}
 		window.scrollTo(0, document.body.scrollHeight);
-		return (await text) || output.join("\n");
+		return text || output.join("\n");
 	}
 
 	// WebMCP: https://developer.chrome.com/docs/ai/webmcp
@@ -418,8 +450,25 @@ function startShell() {
 	});
 }
 
+// Get another page of the site, to use parts of it in this one.
+async function fetchPage(url) {
+	const response = await fetch(url);
+	return new DOMParser().parseFromString(await response.text(), "text/html");
+}
+
+// The page to go back to when leaving the CV: the one it was opened from, but
+// only if it's on this site.
+function previousPage(referrer) {
+	if (referrer && new URL(referrer).origin === window.location.origin) {
+		return referrer;
+	}
+	return "index.html";
+}
+
 // Handle the keys of the lynx-like CV page.
 function startLynx() {
+	const quit = document.querySelector('a[href="index.html"]');
+	quit.href = previousPage(document.referrer);
 	document.getElementById("print").addEventListener("click", () => {
 		window.print();
 	});
@@ -428,7 +477,7 @@ function startLynx() {
 			return;
 		}
 		if (event.key === "q") {
-			window.location.href = "index.html";
+			quit.click();
 		} else if (event.key === "p") {
 			window.print();
 		}
@@ -438,9 +487,12 @@ function startLynx() {
 document.addEventListener("DOMContentLoaded", () => {
 	// For screen readers. XHTML 1.0 has no role attribute.
 	document.getElementById("main").setAttribute("role", "main");
-	if (document.getElementById("prompt")) {
+	if (document.getElementById("home")) {
 		printDate();
-		startShell();
+		startShell(document);
+	} else if (document.getElementById("prompt")) {
+		// Get the files from the home page.
+		fetchPage("index.html").then(startShell);
 	} else {
 		startLynx();
 	}

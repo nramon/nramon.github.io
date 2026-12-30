@@ -1,4 +1,4 @@
-// Type commands in index.html and check what the shell answers. Run by "make shell".
+// Type commands in a page with a shell and check what the shell answers. Run by "make shell".
 const HOME = "DeepLearning.AI GitHub LinkedIn Mail";
 const ALL = `.bash_aliases ${HOME}`;
 const BOOKS =
@@ -12,6 +12,11 @@ const CONNECTED = (host, url) =>
 const BBS_URL = new URL("bbs.html", document.baseURI).href;
 
 const TESTS = [
+	["ls /usr/share/doc/PRIVACY", "/usr/share/doc/PRIVACY"],
+	[
+		"ls /usr/share/doc",
+		"ls: cannot open directory '/usr/share/doc': Permission denied",
+	],
 	["", ""],
 	["ls", HOME],
 	["ls -lrt", HOME],
@@ -131,7 +136,17 @@ Object.defineProperty(document, "modelContext", {
 		},
 	},
 });
-window.fetch = async (url) => ({ text: async () => `<${url}>` });
+window.fetch = async (url) => ({
+	text: async () => (url.endsWith(".html") ? readFile(url) : `<${url}>`),
+});
+
+// fetch can't read local files.
+function readFile(url) {
+	const request = new XMLHttpRequest();
+	request.open("GET", url, false);
+	request.send();
+	return request.responseText;
+}
 
 function press(key, options) {
 	document.dispatchEvent(new KeyboardEvent("keydown", { key, ...options }));
@@ -149,6 +164,11 @@ function run(command) {
 	press("Enter");
 	type(command);
 	press("Enter");
+	return output();
+}
+
+// What is on the screen, in one line and without the prompts.
+function output() {
 	return [...document.querySelectorAll("#main > p:not(.prompt)")]
 		.map((p) => p.textContent)
 		.join(" ")
@@ -158,6 +178,16 @@ function run(command) {
 
 document.addEventListener("DOMContentLoaded", async () => {
 	const failures = [];
+	const isHome = document.getElementById("home") !== null;
+	const policy = new DOMParser()
+		.parseFromString(readFile("privacy.html"), "text/html")
+		.getElementById("privacy")
+		.textContent.replace(/\s+/g, " ")
+		.trim();
+	// Outside the home page, the shell has to load the files first.
+	for (let i = 0; i < 1000 && !tool; i++) {
+		await null;
+	}
 	function check(name, actual, expected) {
 		if (actual !== expected) {
 			failures.push(
@@ -235,6 +265,53 @@ document.addEventListener("DOMContentLoaded", async () => {
 	type("ar");
 	press("Enter");
 
+	// Exit reloads the home page, and goes back to it from the others.
+	let destination = "";
+	window.navigation.addEventListener(
+		"navigate",
+		(event) => {
+			event.preventDefault();
+			destination = `${event.navigationType} ${event.destination.url}`;
+		},
+		{ once: true },
+	);
+	run("exit");
+	check(
+		"exit",
+		destination.replace(/^(push|replace) /, ""),
+		isHome
+			? `reload ${window.location.href}`
+			: new URL("index.html", document.baseURI).href,
+	);
+
+	// The policy comes from its own page, so it takes a moment.
+	const catPrivacy = "cat /usr/share/doc/PRIVACY";
+	run(catPrivacy);
+	for (let i = 0; i < 1000 && output() === ""; i++) {
+		await null;
+	}
+	check(catPrivacy, output(), policy);
+	const answer = await tool.execute({ command: catPrivacy });
+	check(`agent: ${catPrivacy}`, answer.replace(/\s+/g, " "), policy);
+	const { fetch } = window;
+	window.fetch = () => Promise.reject(new Error("offline"));
+	check(
+		"cat PRIVACY: offline",
+		await tool.execute({ command: catPrivacy }),
+		"cat: /usr/share/doc/PRIVACY: Input/output error",
+	);
+	window.fetch = fetch;
+
+	// Leaving the CV goes back to the page it was opened from, if it's ours.
+	const here = window.location.href;
+	for (const [referrer, expected] of [
+		[here, here],
+		["", "index.html"],
+		["https://example.com/", "index.html"],
+	]) {
+		check(`quit: ${referrer}`, previousPage(referrer), expected);
+	}
+
 	for (const [command, expected] of AGENT_TESTS) {
 		const output = await tool.execute({ command });
 		check(`agent: ${command}`, output.replace(/\s+/g, " "), expected);
@@ -248,6 +325,6 @@ document.addEventListener("DOMContentLoaded", async () => {
 	report.textContent =
 		failures.length > 0
 			? `\n${failures.join("\n")}\n\n`
-			: `\nAll ${TESTS.length + AGENT_TESTS.length + 6} shell tests passed\n`;
+			: `\nAll ${TESTS.length + AGENT_TESTS.length + 13} shell tests passed\n`;
 	document.body.replaceChildren(report);
 });

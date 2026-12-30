@@ -6,9 +6,10 @@ Personal home page: a static site that looks like a terminal, with a tiny shell 
 
 - `index.html`, `js/script.js`: the home page and its shell. `script.js` also handles the keys of the CV page.
 - `cv.html`, `cv.md`: the CV. Both are generated outside this repo, so don't edit them by hand: the changes would be lost.
+- `privacy.html`: privacy policy for personal applications. It has the same shell, which gets its files from `index.html`.
 - `bbs.html`, `js/bbs.js`: a telnet client that connects to a BBS.
 - `llms.txt`, `robots.txt`, `sitemap.xml`: for search engines and AI agents.
-- `test/shell.js`: types commands in `index.html` and checks the answers.
+- `test/shell.js`: types commands in `index.html` and `privacy.html` and checks the answers.
 
 ## Commands
 
